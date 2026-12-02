@@ -28,38 +28,121 @@ jobs:
           python3 -c '
           import json, re, requests, datetime
 
-          # Load existing prices as backup in case one station website is down
+          # Load the existing prices file.
+          # If one website fails, its old prices remain instead of disappearing.
           with open("prices.json", "r") as f:
               data = json.load(f)
 
           headers = {"User-Agent": "Mozilla/5.0"}
 
-          def find_price(text, keyword):
-              m = re.search(keyword + r".{0,120}?([0-2][.,]\d{2,3})", text, re.I | re.S)
-              return round(float(m.group(1).replace(",", ".")), 2) if m else None
+          # Find a price such as 1.707 or 1,707 after an exact fuel name.
+          def get_price(text, pattern):
+              m = re.search(pattern, text, re.I)
+              if not m:
+                  return None
 
-          # Scrape Virši
+              price = m.group(1).replace(",", ".")
+              return round(float(price), 3)
+
+          # ---------- VIRSI ----------
           try:
-              r = requests.get("https://www.virsi.lv/lv/privatpersonam/degviela/degvielas-cenas", headers=headers, timeout=10).text
-              for k, kw in [("95E", "95E"), ("98E", "98E"), ("Diesel", "DD"), ("LPG", "LPG")]:
-                  p = find_price(r, kw)
-                  if p: data["Virši"][k] = p
-          except Exception as e:
-              print("Virsi skip:", e)
+              print("Fetching Virši...")
 
-          # Scrape Circle K
+              r = requests.get(
+                  "https://www.virsi.lv/lv/privatpersonam/degviela/degvielas-cenas",
+                  headers=headers,
+                  timeout=15
+              )
+
+              r.raise_for_status()
+              text = r.text
+
+              virsi_prices = {
+                  "95E": get_price(text, r"95E\s+Gasoline\s+([0-9]+[.,][0-9]{3})"),
+                  "98E": get_price(text, r"98E\s+Gasoline\s+([0-9]+[.,][0-9]{3})"),
+                  "Diesel": get_price(text, r"Diesel fuel\s+([0-9]+[.,][0-9]{3})"),
+                  "LPG": get_price(text, r"LPG\s+([0-9]+[.,][0-9]{3})")
+              }
+
+              for fuel, price in virsi_prices.items():
+                  if price:
+                      data["Virši"][fuel] = price
+                      print(f"Virši {fuel}: {price}")
+                  else:
+                      print(f"Virši missing: {fuel}")
+
+          except Exception as e:
+              print("Virši failed:", e)
+
+          # ---------- CIRCLE K ----------
           try:
-              r = requests.get("https://www.circlek.lv/degviela-miles/degvielas-cenas", headers=headers, timeout=10).text
-              for k, kw in [("95E", "95 miles"), ("98E", "98 miles"), ("Diesel", "Dmiles"), ("LPG", "Autogāze")]:
-                  p = find_price(r, kw)
-                  if p: data["Circle K"][k] = p
-          except Exception as e:
-              print("Circle K skip:", e)
+              print("Fetching Circle K...")
 
-          data["updated"] = datetime.datetime.utcnow().strftime("%Y-%m-%d %H:%M")
+              r = requests.get(
+                  "https://www.circlek.lv/degviela-miles/degvielas-cenas",
+                  headers=headers,
+                  timeout=15
+              )
+
+              r.raise_for_status()
+              text = r.text
+
+              circle_prices = {
+                  "95E": get_price(text, r"95miles\s+([0-9]+[.,][0-9]{3})"),
+                  "98E": get_price(text, r"98miles\+\s+([0-9]+[.,][0-9]{3})"),
+                  "Diesel": get_price(text, r"Dmiles\s+([0-9]+[.,][0-9]{3})"),
+                  "LPG": get_price(text, r"Autogāze\s+([0-9]+[.,][0-9]{3})")
+              }
+
+              for fuel, price in circle_prices.items():
+                  if price:
+                      data["Circle K"][fuel] = price
+                      print(f"Circle K {fuel}: {price}")
+                  else:
+                      print(f"Circle K missing: {fuel}")
+
+          except Exception as e:
+              print("Circle K failed:", e)
+
+          # ---------- VIADA ----------
+          try:
+              print("Fetching Viada...")
+
+              r = requests.get(
+                  "https://www.viada.lv/zemakas-degvielas-cenas/",
+                  headers=headers,
+                  timeout=15
+              )
+
+              r.raise_for_status()
+              text = r.text
+
+              viada_prices = {
+                  "95E": get_price(text, r"95 Multi FX(?! plus)\s+([0-9]+[.,][0-9]{3})"),
+                  "98E": get_price(text, r"98 Multi FX\s+([0-9]+[.,][0-9]{3})"),
+                  "Diesel": get_price(text, r"(?m)^\s*D\s+([0-9]+[.,][0-9]{3})"),
+                  "LPG": get_price(text, r"Gāze\s+([0-9]+[.,][0-9]{3})")
+              }
+
+              for fuel, price in viada_prices.items():
+                  if price:
+                      data["Viada"][fuel] = price
+                      print(f"Viada {fuel}: {price}")
+                  else:
+                      print(f"Viada missing: {fuel}")
+
+          except Exception as e:
+              print("Viada failed:", e)
+
+          # Neste is not scraped automatically for now.
+          # Its existing prices stay unchanged in prices.json.
+
+          data["updated"] = datetime.datetime.now().strftime("%Y-%m-%d %H:%M")
 
           with open("prices.json", "w") as f:
               json.dump(data, f, indent=2, ensure_ascii=False)
+
+          print("Saved prices.json")
           '
 
       - name: Save updated prices.json back to GitHub
