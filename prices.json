@@ -1,65 +1,27 @@
-      - name: Fetch LV Fuel Prices & Save to prices.json
-        run: |
-          python3 -c '
-          import json, re, requests, datetime
-
-          with open("prices.json", "r") as f:
-              data = json.load(f)
-
-          headers = {"User-Agent": "Mozilla/5.0"}
-
-          def get(text, pattern):
-              m = re.search(pattern, text, re.I)
-              return round(float(m.group(1).replace(",", ".")), 3) if m else None
-
-          # Virši
-          try:
-              t = requests.get(
-                  "https://www.virsi.lv/lv/privatpersonam/degviela/degvielas-cenas",
-                  headers=headers, timeout=15
-              ).text
-
-              prices = {
-                  "95E": get(t, r"95E\s+Gasoline\s+([0-9]+[.,][0-9]{3})"),
-                  "98E": get(t, r"98E\s+Gasoline\s+([0-9]+[.,][0-9]{3})"),
-                  "Diesel": get(t, r"Diesel fuel\s+([0-9]+[.,][0-9]{3})"),
-                  "LPG": get(t, r"LPG\s+([0-9]+[.,][0-9]{3})")
-              }
-
-              for fuel, price in prices.items():
-                  if price:
-                      data["Virši"][fuel] = price
-                  else:
-                      print("Virši missing:", fuel)
-
-          except Exception as e:
-              print("Virši failed:", e)
-
-          # Viada
-          try:
-              t = requests.get(
-                  "https://www.viada.lv/zemakas-degvielas-cenas/",
-                  headers=headers, timeout=15
-              ).text
-
-              prices = {
-                  "95E": get(t, r"95 Multi FX(?! plus)\s+([0-9]+[.,][0-9]{3})"),
-                  "98E": get(t, r"98 Multi FX\s+([0-9]+[.,][0-9]{3})"),
-                  "Diesel": get(t, r"(?m)^\s*D\s+([0-9]+[.,][0-9]{3})"),
-                  "LPG": get(t, r"Gāze\s+([0-9]+[.,][0-9]{3})")
-              }
-
-              for fuel, price in prices.items():
-                  if price:
-                      data["Viada"][fuel] = price
-                  else:
-                      print("Viada missing:", fuel)
-
-          except Exception as e:
-              print("Viada failed:", e)
-
-          data["updated"] = datetime.datetime.now().strftime("%Y-%m-%d %H:%M")
-
-          with open("prices.json", "w") as f:
-              json.dump(data, f, indent=2, ensure_ascii=False)
-          '
+{
+  "updated": "2026-12-02 03:00",
+  "Virši": {
+    "95E": 1.707,
+    "98E": 1.777,
+    "Diesel": 1.927,
+    "LPG": 1.105
+  },
+  "Circle K": {
+    "95E": 1.666,
+    "98E": 1.736,
+    "Diesel": 1.864,
+    "LPG": 1.177
+  },
+  "Neste": {
+    "95E": 1.81,
+    "98E": 1.88,
+    "Diesel": 2.05,
+    "LPG": 1.05
+  },
+  "Viada": {
+    "95E": 1.697,
+    "98E": 1.802,
+    "Diesel": 1.984,
+    "LPG": 1.045
+  }
+}
