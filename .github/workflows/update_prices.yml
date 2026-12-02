@@ -2,8 +2,8 @@ name: Update Latvian Fuel Prices
 
 on:
   schedule:
-    - cron: '0 */6 * * *' # Runs automatically every 6 hours
-  workflow_dispatch:      # Lets you click a button to run it manually anytime
+    - cron: '0 */6 * * *'
+  workflow_dispatch:
 
 permissions:
   contents: write
@@ -26,23 +26,58 @@ jobs:
       - name: Fetch LV Fuel Prices & Save to prices.json
         run: |
           python3 -c '
-          import json, re, requests, datetime
+          import json, re, requests, datetime, os
 
-          # Load the existing prices file.
-          # If one website fails, its old prices remain instead of disappearing.
-          with open("prices.json", "r") as f:
-              data = json.load(f)
+          default_data = {
+              "updated": "2026-12-02 05:00",
+              "Virši": {
+                  "95E": 1.707,
+                  "98E": 1.777,
+                  "Diesel": 1.927,
+                  "LPG": 1.105
+              },
+              "Circle K": {
+                  "95E": 1.666,
+                  "98E": 1.736,
+                  "Diesel": 1.864,
+                  "LPG": 1.177
+              },
+              "Neste": {
+                  "95E": 1.81,
+                  "98E": 1.88,
+                  "Diesel": 2.05,
+                  "LPG": 1.05
+              },
+              "Viada": {
+                  "95E": 1.697,
+                  "98E": 1.802,
+                  "Diesel": 1.984,
+                  "LPG": 1.045
+              }
+          }
+
+          # If prices.json is missing or broken, create a clean version.
+          try:
+              with open("prices.json", "r", encoding="utf-8") as f:
+                  data = json.load(f)
+
+              for station in ["Virši", "Circle K", "Neste", "Viada"]:
+                  if station not in data:
+                      data[station] = default_data[station]
+
+          except Exception as e:
+              print("prices.json was missing or broken. Creating a new one.")
+              print("Error was:", e)
+              data = default_data
 
           headers = {"User-Agent": "Mozilla/5.0"}
 
-          # Find a price such as 1.707 or 1,707 after an exact fuel name.
           def get_price(text, pattern):
               m = re.search(pattern, text, re.I)
               if not m:
                   return None
 
-              price = m.group(1).replace(",", ".")
-              return round(float(price), 3)
+              return round(float(m.group(1).replace(",", ".")), 3)
 
           # ---------- VIRSI ----------
           try:
@@ -134,12 +169,12 @@ jobs:
           except Exception as e:
               print("Viada failed:", e)
 
-          # Neste is not scraped automatically for now.
-          # Its existing prices stay unchanged in prices.json.
+          # Neste is not scraped automatically yet.
+          # Its existing values remain in prices.json.
 
           data["updated"] = datetime.datetime.now().strftime("%Y-%m-%d %H:%M")
 
-          with open("prices.json", "w") as f:
+          with open("prices.json", "w", encoding="utf-8") as f:
               json.dump(data, f, indent=2, ensure_ascii=False)
 
           print("Saved prices.json")
